@@ -1,0 +1,497 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>日文單字刷卡</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;600&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html, body { margin:0; background:#0f172a; color:#e2e8f0; font-family:"Microsoft JhengHei","PingFang TC",Arial,sans-serif; }
+  body { min-height:100vh; overflow-x:hidden; }
+  .wrap { max-width:520px; margin:0 auto; padding:14px 16px 40px; }
+
+  header { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:10px; }
+  header h1 { font-size:18px; margin:0; }
+  a.back { color:#64B5F6; text-decoration:none; font-size:13px; white-space:nowrap; }
+  .icon-btn { background:#1e293b; color:#cbd5e1; border:1px solid #334155; border-radius:8px; padding:5px 10px; cursor:pointer; font-size:14px; }
+
+  .toolbar { display:flex; gap:6px; align-items:center; margin-bottom:10px; flex-wrap:wrap; }
+  .seg { display:flex; gap:0; }
+  .seg button { background:#1e293b; color:#cbd5e1; border:1px solid #334155; padding:5px 10px; cursor:pointer; font-size:12px; }
+  .seg button:first-child { border-radius:6px 0 0 6px; }
+  .seg button:last-child { border-radius:0 6px 6px 0; }
+  .seg button.active { background:#2196F3; color:#fff; border-color:#2196F3; }
+
+  .stats { display:flex; gap:8px; margin-bottom:8px; font-size:12px; color:#94a3b8; flex-wrap:wrap; }
+  .chip { background:#1e293b; border-radius:999px; padding:3px 10px; }
+  .chip b { color:#72ef95; }
+  .progress { height:5px; background:#1e293b; border-radius:3px; overflow:hidden; margin-bottom:14px; }
+  #bar { height:100%; width:0; background:#72ef95; transition:width .25s; }
+
+  #stage { position:relative; height:400px; touch-action:pan-y; }
+  .card { position:absolute; inset:0; background:#1e293b; border-radius:18px; border:1px solid #334155;
+          box-shadow:0 10px 30px rgba(0,0,0,.45); padding:22px 20px; display:flex; flex-direction:column;
+          user-select:none; -webkit-user-select:none; cursor:grab; overflow:hidden; will-change:transform; }
+  .card.dragging { cursor:grabbing; transition:none; }
+  .card.snap { transition:transform .22s ease-out, opacity .22s; }
+  .face { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; gap:8px; overflow-y:auto; }
+  .tapnote { position:absolute; bottom:10px; left:0; right:0; text-align:center; font-size:11px; color:#64748b; }
+  .stamp { position:absolute; top:18px; padding:4px 12px; border:3px solid; border-radius:8px; font-weight:bold; font-size:20px; opacity:0; transform:rotate(-8deg); pointer-events:none; }
+  .stamp.know { left:18px; color:#72ef95; border-color:#72ef95; }
+  .stamp.again { right:18px; color:#ff6b6b; border-color:#ff6b6b; transform:rotate(8deg); }
+
+  .jp-ja { font-family:"Noto Sans JP","Hiragino Sans","Yu Gothic","Meiryo",sans-serif; color:#f1f5f9; line-height:1.5; }
+  .jp-kana { color:#a5b4fc; }
+  .big .jp-ja { font-size:44px; font-weight:600; }
+  .big .jp-kana { font-size:22px; }
+  .mid .jp-ja { font-size:28px; font-weight:600; }
+  .mid .jp-kana { font-size:16px; }
+  .sm .jp-ja { font-size:19px; }
+  .sm .jp-kana { font-size:14px; }
+  body.mode-ja  .s-kana { display:none; }
+  body.mode-kana .s-ja  { display:none; }
+  .zh-big { font-size:30px; font-weight:bold; }
+  .en { color:#94a3b8; font-size:15px; }
+  .pos { display:inline-block; background:rgba(250,82,82,.15); color:#ff6b6b; padding:2px 8px; border-radius:4px; font-size:12px; }
+  .example { margin-top:6px; padding-top:10px; border-top:1px dashed #334155; width:100%; }
+  .example .zh { color:#94a3b8; font-size:13px; margin-top:2px; }
+  .say-btn { background:#334155; color:#e2e8f0; border:none; border-radius:50%; width:36px; height:36px; cursor:pointer; font-size:16px; }
+  .say-btn:hover { background:#475569; }
+  .vlink { color:#64B5F6; font-size:12px; text-decoration:none; }
+  .divider { width:60%; border:none; border-top:1px solid #334155; margin:6px 0; }
+
+  .actions { display:flex; gap:10px; margin-top:16px; }
+  .actions button { flex:1; padding:14px 0; border-radius:12px; font-size:16px; font-weight:bold; cursor:pointer; border:2px solid; }
+  #btn-again { background:#3f1d1d; color:#ff6b6b; border-color:#ff6b6b; }
+  #btn-know { background:#12331f; color:#72ef95; border-color:#72ef95; }
+  #btn-flip { flex:0 0 78px; background:#1e293b; color:#cbd5e1; border-color:#334155; font-size:14px; }
+  .hint { text-align:center; color:#64748b; font-size:12px; margin-top:10px; line-height:1.6; }
+
+  .done { text-align:center; padding:50px 10px 20px; }
+  .done h2 { margin:0 0 10px; font-size:24px; }
+  .done p { color:#94a3b8; margin:6px 0; }
+  .done .big-num { font-size:46px; font-weight:bold; color:#72ef95; }
+  .primary { background:#2196F3; color:#fff; border:none; border-radius:10px; padding:11px 20px; font-size:15px; cursor:pointer; margin-top:14px; }
+  .empty { text-align:center; color:#94a3b8; padding:60px 10px; line-height:1.8; }
+
+  details.settings { margin-top:22px; background:#1e293b; border-radius:10px; padding:10px 14px; }
+  details.settings summary { cursor:pointer; color:#64B5F6; font-size:14px; }
+  .row { display:flex; justify-content:space-between; align-items:center; gap:10px; margin-top:12px; font-size:14px; }
+  .row select { background:#0f172a; color:#e2e8f0; border:1px solid #334155; border-radius:6px; padding:5px 8px; max-width:60%; }
+  .row .btns { display:flex; gap:8px; flex-wrap:wrap; }
+  .row .btns button { background:#0f172a; color:#cbd5e1; border:1px solid #334155; border-radius:6px; padding:5px 10px; cursor:pointer; font-size:12px; }
+  .row .btns button.danger { color:#ff6b6b; border-color:#ff6b6b; }
+  .note { color:#64748b; font-size:12px; margin-top:10px; line-height:1.6; }
+</style>
+</head>
+<body class="mode-both">
+<div class="wrap">
+  <header>
+    <a class="back" href="./index.html">← 清單</a>
+    <h1>🃏 單字刷卡</h1>
+    <button class="icon-btn" id="speak-top" title="朗讀目前這張" aria-label="朗讀">🔊</button>
+  </header>
+
+  <div class="toolbar">
+    <div class="seg" id="script-seg">
+      <button data-mode="ja">日本語</button>
+      <button data-mode="kana">ひらがな</button>
+      <button data-mode="both">並列</button>
+    </div>
+    <div class="seg" id="dir-seg">
+      <button data-dir="word">看字猜意思</button>
+      <button data-dir="meaning">看意思猜字</button>
+    </div>
+  </div>
+
+  <div class="stats" id="stats"></div>
+  <div class="progress"><div id="bar"></div></div>
+
+  <div id="stage"></div>
+
+  <div class="actions" id="actions">
+    <button id="btn-again">✗ 忘了</button>
+    <button id="btn-flip">翻面</button>
+    <button id="btn-know">✓ 記得</button>
+  </div>
+  <div class="hint" id="hint">點卡片翻面 · 向右滑＝記得 · 向左滑＝忘了<br>電腦可用 ← → 與空白鍵</div>
+
+  <details class="settings" id="settings">
+    <summary>⚙️ 設定</summary>
+    <div class="row"><span>每天新字數</span>
+      <select id="set-new"><option>5</option><option>10</option><option>15</option><option>20</option><option>30</option></select></div>
+    <div class="row"><span>練習範圍</span><select id="set-deck"></select></div>
+    <div class="row"><span>翻面後自動唸出</span><input type="checkbox" id="set-auto"></div>
+    <div class="row"><span>學習進度</span>
+      <div class="btns">
+        <button id="btn-export">匯出</button>
+        <button id="btn-import">匯入</button>
+        <button id="btn-reset" class="danger">清除</button>
+      </div></div>
+    <div class="note">進度只存在這個瀏覽器裡(手機與電腦各自獨立)。想換裝置時,用「匯出」複製後在另一台「匯入」。<br>
+    排程:忘了的字今天會再出現;記得的字會隔 1 → 3 → 7 → 14 → 30 天再出現。</div>
+  </details>
+</div>
+
+<script>
+(function () {
+  var INTERVALS = [0, 1, 3, 7, 14, 30];
+  var MAX_DUE = 40;
+  var KEY_S = 'jpnfc_settings', KEY_P = 'jpnfc_state';
+
+  function lsGet(k) { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } }
+  function lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+
+  var settings = Object.assign(
+    { newPerDay: 10, direction: 'word', script: 'both', autoSpeak: false, deck: 'all' },
+    lsGet(KEY_S) || {}
+  );
+  var state = lsGet(KEY_P) || {};
+  var allCards = [], videos = [];
+  var queue = [], current = null, flipped = false;
+  var session = { know: 0, again: 0, total: 0 };
+
+  var $ = function (id) { return document.getElementById(id); };
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+
+  /* ---------- 日期 ---------- */
+  function pad(n) { return n < 10 ? '0' + n : '' + n; }
+  function fmt(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+  function today() { return fmt(new Date()); }
+  function addDays(n) { var d = new Date(); d.setDate(d.getDate() + n); return fmt(d); }
+
+  /* ---------- 讀取各影片頁面裡的詞彙卡 ---------- */
+  function txt(el, sel) { var x = el.querySelector(sel); return x ? x.textContent.trim() : ''; }
+
+  function parseVideo(id, html, meta) {
+    var doc = new DOMParser().parseFromString(html, 'text/html');
+    var subject = txt(doc, '.subject') || (meta && meta.subject) || id;
+    var out = [];
+    doc.querySelectorAll('.vocab-card').forEach(function (el) {
+      var ja = txt(el, '.vocab-scripts .jp-ja');
+      var kana = txt(el, '.vocab-scripts .jp-kana');
+      if (!ja && !kana) return;
+      var zh = '', en = '';
+      var m = el.querySelector('.meaning');
+      if (m) {
+        var enEl = m.querySelector('.meaning-en');
+        if (enEl) { en = enEl.textContent.replace(/^\s*·\s*/, '').trim(); }
+        var c = m.cloneNode(true), e2 = c.querySelector('.meaning-en');
+        if (e2) { e2.remove(); }
+        zh = c.textContent.trim();
+      }
+      var sec = null, btn = el.querySelector('.ts-btn');
+      if (btn) { var mm = (btn.getAttribute('onclick') || '').match(/seekTo\((\d+)\)/); if (mm) sec = parseInt(mm[1], 10); }
+      out.push({
+        id: id + '|' + (ja || kana), vid: id, subject: subject, url: (meta && meta.url) || '', src: (meta && meta.source) || 'youtube',
+        ja: ja, kana: kana, zh: zh, en: en, pos: txt(el, '.tag'),
+        exJa: txt(el, '.example .jp-ja'), exKana: txt(el, '.example .jp-kana'), exZh: txt(el, '.example .q-zh'),
+        sec: sec
+      });
+    });
+    return { subject: subject, cards: out };
+  }
+
+  function loadCards() {
+    return fetch('manifest.json', { cache: 'no-cache' }).then(function (r) { return r.json(); }).then(function (mf) {
+      var ids = Object.keys(mf).sort(function (a, b) {
+        return String((mf[b] || {}).created || '').localeCompare(String((mf[a] || {}).created || ''));
+      });
+      return Promise.all(ids.map(function (id) {
+        return fetch(id + '.html', { cache: 'no-cache' })
+          .then(function (r) { return r.ok ? r.text() : null; }).catch(function () { return null; })
+          .then(function (html) { return html ? parseVideo(id, html, mf[id]) : null; });
+      })).then(function (res) {
+        res.forEach(function (v, i) {
+          if (!v || !v.cards.length) return;
+          videos.push({ id: ids[i], subject: v.subject, count: v.cards.length });
+          allCards = allCards.concat(v.cards);
+        });
+      });
+    });
+  }
+
+  /* ---------- 出題佇列 ---------- */
+  function shuffle(a) { for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+  function deckCards() { return allCards.filter(function (c) { return settings.deck === 'all' || c.vid === settings.deck; }); }
+  function introducedToday() {
+    var t = today(), n = 0;
+    Object.keys(state).forEach(function (k) { if (state[k].first === t) n++; });
+    return n;
+  }
+
+  function buildQueue(extraNew) {
+    var t = today(), due = [], fresh = [];
+    deckCards().forEach(function (c) {
+      var s = state[c.id];
+      if (!s) fresh.push(c); else if (s.due <= t) due.push(c);
+    });
+    shuffle(due); due = due.slice(0, MAX_DUE);
+    var room = Math.max(0, settings.newPerDay - introducedToday()) + (extraNew || 0);
+    queue = due.concat(fresh.slice(0, room));
+    session = { know: 0, again: 0, total: queue.length };
+    next();
+  }
+
+  /* ---------- 畫面 ---------- */
+  function pairHtml(ja, kana) {
+    return (ja ? '<div class="s-ja jp-ja" lang="ja">' + esc(ja) + '</div>' : '') +
+           (kana ? '<div class="s-kana jp-kana">' + esc(kana) + '</div>' : '');
+  }
+  function sayBtn() { return '<button class="say-btn" type="button" data-say="1" aria-label="播放發音">🔊</button>'; }
+
+  function exampleHtml(c) {
+    if (!c.exJa && !c.exKana) return '';
+    return '<div class="example"><div class="sm">' + pairHtml(c.exJa, c.exKana) + '</div>' +
+           (c.exZh ? '<div class="zh">' + esc(c.exZh) + '</div>' : '') + '</div>';
+  }
+  function linkHtml(c) {
+    if (c.src === 'text' || (c.src !== 'youtube' && !c.url)) { return ''; }
+    if (c.src === 'youtube') {
+      var url = 'https://www.youtube.com/watch?v=' + encodeURIComponent(c.vid) + (c.sec != null ? '&t=' + c.sec + 's' : '');
+      return '<a class="vlink" href="' + url + '" target="_blank" rel="noopener">▶ 回影片聽原句(' + esc(c.subject) + ')</a>';
+    }
+    return '<a class="vlink" href="' + esc(c.url) + '" target="_blank" rel="noopener">🧵 看原貼文(' + esc(c.subject) + ')</a>';
+  }
+  function meaningBlock(c) {
+    return '<div class="zh-big">' + esc(c.zh) + '</div>' +
+           (c.en ? '<div class="en">' + esc(c.en) + '</div>' : '') +
+           (c.pos ? '<div><span class="pos">' + esc(c.pos) + '</span></div>' : '');
+  }
+
+  function faceHtml(c, back) {
+    if (settings.direction === 'word') {
+      if (!back) return '<div class="big">' + pairHtml(c.ja, c.kana) + '</div>' + sayBtn();
+      return '<div class="mid">' + pairHtml(c.ja, c.kana) + '</div>' + sayBtn() +
+             '<hr class="divider">' + meaningBlock(c) + exampleHtml(c) + linkHtml(c);
+    }
+    if (!back) return meaningBlock(c);
+    return meaningBlock(c) + '<hr class="divider">' + '<div class="big">' + pairHtml(c.ja, c.kana) + '</div>' + sayBtn() +
+           exampleHtml(c) + linkHtml(c);
+  }
+
+  function renderStats() {
+    var t = today(), due = 0, cards = deckCards();
+    cards.forEach(function (c) { var s = state[c.id]; if (s && s.due <= t) due++; });
+    var fresh = cards.filter(function (c) { return !state[c.id]; }).length;
+    var learned = cards.filter(function (c) { return state[c.id] && state[c.id].box >= 3; }).length;
+    $('stats').innerHTML =
+      '<span class="chip">待複習 <b>' + due + '</b></span>' +
+      '<span class="chip">未學新字 <b>' + fresh + '</b></span>' +
+      '<span class="chip">已熟悉 <b>' + learned + '</b> / ' + cards.length + '</span>';
+    var done = session.total - queue.length;
+    $('bar').style.width = (session.total ? Math.round(done / session.total * 100) : 0) + '%';
+  }
+
+  function renderCard() {
+    var c = current;
+    var stage = $('stage');
+    stage.innerHTML =
+      '<div class="card" id="card"><div class="stamp know">記得</div><div class="stamp again">忘了</div>' +
+      '<div class="face" id="face">' + faceHtml(c, flipped) + '</div>' +
+      '<div class="tapnote">' + (flipped ? '' : '點一下翻面') + '</div></div>';
+    attachSwipe($('card'));
+    renderStats();
+  }
+
+  function next() {
+    flipped = false;
+    $('actions').style.display = queue.length ? 'flex' : 'none';
+    $('hint').style.display = queue.length ? 'block' : 'none';
+    if (!allCards.length) { current = null; renderStats(); return; }
+    if (!queue.length) { current = null; showDone(); return; }
+    current = queue[0];
+    renderCard();
+  }
+
+  function showDone() {
+    renderStats();
+    var t = today(), soonest = null;
+    deckCards().forEach(function (c) { var s = state[c.id]; if (s && s.due > t && (!soonest || s.due < soonest)) soonest = s.due; });
+    var fresh = deckCards().filter(function (c) { return !state[c.id]; }).length;
+    var msg = session.total === 0 ? '現在沒有需要複習的卡片 🎉' : '今天的份量完成了 🎉';
+    $('stage').innerHTML =
+      '<div class="done"><h2>' + msg + '</h2>' +
+      (session.total ? '<div class="big-num">' + session.know + '<span style="font-size:18px;color:#94a3b8"> 記得 / ' + session.again + ' 次忘了</span></div>' : '') +
+      (soonest ? '<p>下一批複習:' + esc(soonest) + '</p>' : '') +
+      (fresh ? '<button class="primary" id="more-new">再多學 10 個新字(還有 ' + fresh + ' 個)</button>' : '<p>所有單字都學過一輪了,去產生新內容吧!</p>') +
+      '</div>';
+    var m = $('more-new'); if (m) m.onclick = function () { buildQueue(10); };
+  }
+
+  /* ---------- 作答 ---------- */
+  function answer(known) {
+    if (!current) return;
+    var c = current, t = today();
+    var s = state[c.id] || { box: 0, first: t, lapses: 0 };
+    if (known) {
+      s.box = Math.min(s.box + 1, INTERVALS.length - 1);
+      s.due = addDays(INTERVALS[s.box]);
+      session.know++;
+    } else {
+      s.box = 0; s.due = t; s.lapses = (s.lapses || 0) + 1;
+      session.again++;
+    }
+    s.last = t;
+    state[c.id] = s; lsSet(KEY_P, state);
+    queue.shift();
+    if (!known) queue.splice(Math.min(3, queue.length), 0, c);
+    next();
+  }
+
+  function flip() {
+    if (!current) return;
+    flipped = !flipped;
+    $('face').innerHTML = faceHtml(current, flipped);
+    var n = document.querySelector('.tapnote'); if (n) n.textContent = flipped ? '' : '點一下翻面';
+    if (flipped && settings.autoSpeak) speakCurrent();
+  }
+
+  /* ---------- 滑動手勢 ---------- */
+  function attachSwipe(card) {
+    var sx = 0, sy = 0, dx = 0, dragging = false, moved = false;
+    var know = card.querySelector('.stamp.know'), again = card.querySelector('.stamp.again');
+
+    card.addEventListener('pointerdown', function (e) {
+      if (e.target.closest('button, a')) return;
+      dragging = true; moved = false; sx = e.clientX; sy = e.clientY; dx = 0;
+      card.classList.remove('snap'); card.classList.add('dragging');
+      try { card.setPointerCapture(e.pointerId); } catch (err) {}
+    });
+    card.addEventListener('pointermove', function (e) {
+      if (!dragging) return;
+      dx = e.clientX - sx;
+      if (Math.abs(dx) > 6 || Math.abs(e.clientY - sy) > 6) moved = true;
+      card.style.transform = 'translateX(' + dx + 'px) rotate(' + (dx / 22) + 'deg)';
+      var p = Math.min(Math.abs(dx) / 110, 1);
+      know.style.opacity = dx > 0 ? p : 0;
+      again.style.opacity = dx < 0 ? p : 0;
+    });
+    function end() {
+      if (!dragging) return;
+      dragging = false; card.classList.remove('dragging'); card.classList.add('snap');
+      if (Math.abs(dx) > 110) {
+        var dir = dx > 0 ? 1 : -1;
+        card.style.transform = 'translateX(' + (dir * 520) + 'px) rotate(' + (dir * 24) + 'deg)';
+        card.style.opacity = '0';
+        setTimeout(function () { answer(dir > 0); }, 200);
+      } else {
+        card.style.transform = ''; know.style.opacity = 0; again.style.opacity = 0;
+        if (!moved) flip();
+      }
+    }
+    card.addEventListener('pointerup', end);
+    card.addEventListener('pointercancel', end);
+  }
+
+  function swipeOut(known) {
+    var card = $('card');
+    if (!card || !current) { return; }
+    var dir = known ? 1 : -1;
+    card.classList.add('snap');
+    card.style.transform = 'translateX(' + (dir * 520) + 'px) rotate(' + (dir * 24) + 'deg)';
+    card.style.opacity = '0';
+    setTimeout(function () { answer(known); }, 200);
+  }
+
+  /* ---------- 發音 ---------- */
+  var warned = false;
+  function speak(text) {
+    if (!text) return;
+    if (!('speechSynthesis' in window)) { alert('這個瀏覽器不支援語音播放。'); return; }
+    window.speechSynthesis.cancel();
+    var u = new SpeechSynthesisUtterance(text);
+    u.lang = 'ja-JP'; u.rate = 0.85;
+    var voices = window.speechSynthesis.getVoices();
+    var hi = voices.filter(function (v) { return (v.lang || '').toLowerCase().indexOf('hi') === 0; })[0];
+    if (hi) { u.voice = hi; }
+    else if (voices.length && !warned) { warned = true; alert('這台裝置似乎沒有安裝日語(ja-JP)語音,發音可能不準或沒有聲音。'); }
+    window.speechSynthesis.speak(u);
+  }
+  function speakCurrent() { if (current) speak(current.ja || current.kana); }
+
+  /* ---------- 設定 ---------- */
+  function saveSettings() { lsSet(KEY_S, settings); }
+  function applyScript() {
+    document.body.classList.remove('mode-ja', 'mode-kana', 'mode-both');
+    document.body.classList.add('mode-' + settings.script);
+    document.querySelectorAll('#script-seg button').forEach(function (b) { b.classList.toggle('active', b.dataset.mode === settings.script); });
+  }
+  function applyDir() {
+    document.querySelectorAll('#dir-seg button').forEach(function (b) { b.classList.toggle('active', b.dataset.dir === settings.direction); });
+  }
+  function fillSettings() {
+    $('set-new').value = String(settings.newPerDay);
+    $('set-auto').checked = !!settings.autoSpeak;
+    var sel = $('set-deck');
+    sel.innerHTML = '<option value="all">全部來源(' + allCards.length + ' 字)</option>' +
+      videos.map(function (v) { return '<option value="' + esc(v.id) + '">' + esc(v.subject) + '(' + v.count + ')</option>'; }).join('');
+    if (!videos.some(function (v) { return v.id === settings.deck; })) settings.deck = 'all';
+    sel.value = settings.deck;
+  }
+
+  function bind() {
+    document.querySelectorAll('#script-seg button').forEach(function (b) {
+      b.onclick = function () { settings.script = b.dataset.mode; saveSettings(); applyScript(); };
+    });
+    document.querySelectorAll('#dir-seg button').forEach(function (b) {
+      b.onclick = function () { settings.direction = b.dataset.dir; saveSettings(); applyDir(); if (current) { flipped = false; renderCard(); } };
+    });
+    $('btn-know').onclick = function () { swipeOut(true); };
+    $('btn-again').onclick = function () { swipeOut(false); };
+    $('btn-flip').onclick = flip;
+    $('speak-top').onclick = speakCurrent;
+    document.addEventListener('click', function (e) {
+      var b = e.target.closest ? e.target.closest('.say-btn') : null;
+      if (b) { e.stopPropagation(); speakCurrent(); }
+    });
+    $('set-new').onchange = function () { settings.newPerDay = parseInt(this.value, 10); saveSettings(); buildQueue(); };
+    $('set-auto').onchange = function () { settings.autoSpeak = this.checked; saveSettings(); };
+    $('set-deck').onchange = function () { settings.deck = this.value; saveSettings(); buildQueue(); };
+    $('btn-export').onclick = function () {
+      var data = JSON.stringify(state);
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(data).then(function () { alert('進度已複製到剪貼簿,到另一台裝置按「匯入」貼上即可。'); },
+          function () { prompt('請手動複製:', data); });
+      } else { prompt('請手動複製:', data); }
+    };
+    $('btn-import').onclick = function () {
+      var s = prompt('貼上從另一台裝置匯出的進度:');
+      if (!s) return;
+      try { var o = JSON.parse(s); if (typeof o !== 'object' || o === null) throw 0; state = o; lsSet(KEY_P, state); buildQueue(); alert('匯入完成。'); }
+      catch (e) { alert('格式不正確,沒有變更。'); }
+    };
+    $('btn-reset').onclick = function () {
+      if (confirm('確定要清除所有學習進度嗎?(單字本身不會被刪除)')) { state = {}; lsSet(KEY_P, state); buildQueue(); }
+    };
+    document.addEventListener('keydown', function (e) {
+      if (/INPUT|SELECT|TEXTAREA/.test((e.target.tagName || ''))) return;
+      if (e.key === 'ArrowRight') { swipeOut(true); }
+      else if (e.key === 'ArrowLeft') { swipeOut(false); }
+      else if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); flip(); }
+      else if (e.key === 's' || e.key === 'S') { speakCurrent(); }
+    });
+    if ('speechSynthesis' in window) { window.speechSynthesis.getVoices(); }
+  }
+
+  /* ---------- 啟動 ---------- */
+  applyScript(); applyDir(); bind();
+  $('stage').innerHTML = '<div class="empty">載入單字中…</div>';
+  $('actions').style.display = 'none'; $('hint').style.display = 'none';
+  loadCards().then(function () {
+    fillSettings();
+    if (!allCards.length) {
+      $('stage').innerHTML = '<div class="empty">還沒有任何單字 🙈<br>先回清單貼上 YouTube 或 Threads 網址產生一份,<br>詞彙卡就會自動出現在這裡。</div>';
+      return;
+    }
+    buildQueue();
+  }).catch(function (e) {
+    $('stage').innerHTML = '<div class="empty">讀取失敗:' + esc(e && e.message || e) + '<br>(若是在本機直接開檔案,請改用網站網址開啟)</div>';
+  });
+})();
+</script>
+</body>
+</html>

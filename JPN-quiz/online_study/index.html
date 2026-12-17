@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>日文複習清單</title>
+<style>
+  * { box-sizing:border-box; }
+  body { background:#0f172a; color:#e2e8f0; font-family:"Microsoft JhengHei","PingFang TC",Arial,sans-serif; margin:0; padding:20px; }
+  h1 { font-size:20px; margin-bottom:16px; }
+  .item { display:flex; justify-content:space-between; align-items:center; gap:12px; background:#1e293b;
+          border-radius:8px; padding:10px; margin-bottom:10px; }
+  .item-link { display:flex; gap:12px; align-items:center; text-decoration:none; color:#e2e8f0; flex:1; min-width:0; }
+  .item-link img { width:120px; border-radius:6px; flex-shrink:0; }
+  .meta { min-width:0; }
+  .meta .subject { font-size:15px; font-weight:bold; color:#e2e8f0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .meta .date { font-size:13px; color:#94a3b8; margin-top:2px; }
+  .meta .vid { font-size:12px; color:#72ef95; margin-top:4px; }
+  .item-actions { display:flex; flex-direction:column; gap:6px; flex-shrink:0; }
+  a { color:#64B5F6; }
+  .yt-link { font-size:12px; text-decoration:none; white-space:nowrap; }
+  .yt-link:hover { text-decoration:underline; }
+  .del-btn { background:#3f1d1d; color:#ff6b6b; border:1px solid #ff6b6b; border-radius:6px; padding:4px 10px; font-size:12px; cursor:pointer; }
+  .del-btn:hover { background:#ff6b6b; color:#fff; }
+  .empty, .hint { color:#94a3b8; }
+  .hint { font-size:13px; margin:-8px 0 16px; }
+  .add { margin-bottom:20px; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; }
+  .row textarea { flex:1; min-width:200px; background:#1e293b; color:#e2e8f0; border:1px solid #334155; border-radius:6px; padding:10px; font-size:16px; font-family:inherit; }
+  .row input { flex:1; min-width:200px; background:#1e293b; color:#e2e8f0; border:1px solid #334155; border-radius:6px; padding:10px; font-size:16px; }
+  .row button { background:#2196F3; color:#fff; border:0; border-radius:6px; padding:10px 16px; font-size:14px; cursor:pointer; }
+  .row button:disabled { opacity:.5; cursor:wait; }
+  .row button.plain { background:#334155; }
+  #status { font-size:14px; line-height:1.6; margin:8px 0; min-height:1.6em; }
+  details { font-size:13px; color:#94a3b8; line-height:1.8; }
+  details .row { margin-top:8px; }
+  summary { cursor:pointer; color:#64B5F6; }
+  .thumb-ph { width:120px; height:68px; border-radius:6px; flex-shrink:0; background:#312e81; display:flex; align-items:center; justify-content:center; font-size:28px; }
+  .fc-link { display:block; text-align:center; background:linear-gradient(135deg,#2196F3,#7c3aed); color:#fff; text-decoration:none;
+             font-weight:bold; font-size:17px; padding:14px; border-radius:12px; margin-bottom:18px; }
+  .fc-link small { display:block; font-weight:normal; font-size:12px; opacity:.85; margin-top:2px; }
+</style>
+</head>
+<body>
+<h1>🇯🇵 日文複習清單(0)</h1>
+<div class="hint">日本語原文 ＋ ひらがな 讀音並列學習 · 來源支援 YouTube 與 Threads</div>
+
+<a class="fc-link" href="./flashcards.html">🃏 單字刷卡<small>把所有來源的單字集中起來,每天幾分鐘快速複習</small></a>
+
+<section class="add">
+  <form class="row" id="add-form">
+    <input id="yt-url" type="url" required placeholder="貼上 YouTube 影片 / 播放清單 / Threads 貼文網址" aria-label="來源網址">
+    <button id="go">產生複習頁面</button>
+  </form>
+  <details id="manual-box">
+    <summary>Threads 讀不到內容?改貼貼文文字(選填)</summary>
+    <div class="row">
+      <textarea id="manual-text" rows="4" placeholder="直接貼上貼文的日文文字。填了就不會去抓網頁,網址仍會留作原貼文連結" aria-label="手動貼上的文字"></textarea>
+    </div>
+  </details>
+  <div id="status" role="status"></div>
+  <details id="setup">
+    <summary>GitHub 權杖設定(每個瀏覽器只需一次)</summary>
+    <ol>
+      <li>開啟 <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">建立 fine-grained token</a></li>
+      <li>Repository access 選 <b>Only select repositories</b>,只勾這個 repo</li>
+      <li>Permissions 加入 <b>Actions</b>,設為 <b>Read and write</b></li>
+      <li>設定到期日,產生後貼到下面。權杖只存在這個瀏覽器,請勿在公用電腦儲存</li>
+    </ol>
+    <div class="row">
+      <input id="token" type="password" autocomplete="off" placeholder="github_pat_..." aria-label="GitHub 權杖">
+      <button type="button" id="save">儲存權杖</button>
+      <button type="button" id="clear" class="plain">清除</button>
+    </div>
+  </details>
+</section>
+
+<p class="empty">目前還沒有產生任何複習頁面。</p>
+
+<script>
+var WORKFLOW_NAME = '產生日文複習頁面';
+var TOKEN_KEY = 'jpn_gh_token';
+var memoryToken = '';
+
+function repoInfo() {
+  var host = window.location.hostname;
+  var first = window.location.pathname.split('/').filter(Boolean)[0] || '';
+  var repo = (!first || /\.html$/.test(first)) ? host : first;
+  return { owner: host.split('.')[0], repo: repo };
+}
+function getToken() {
+  try { return localStorage.getItem(TOKEN_KEY) || memoryToken; } catch (e) { return memoryToken; }
+}
+function say(text, link) {
+  var box = document.getElementById('status');
+  box.textContent = text + ' ';
+  if (link) {
+    var a = document.createElement('a');
+    a.href = link.href; a.textContent = link.label;
+    box.appendChild(a);
+  }
+}
+async function gh(path, options) {
+  var r = repoInfo();
+  var opts = options || {};
+  opts.cache = 'no-store';
+  opts.headers = { 'Accept': 'application/vnd.github+json', 'Authorization': 'Bearer ' + getToken() };
+  var res = await fetch('https://api.github.com/repos/' + r.owner + '/' + r.repo + path, opts);
+  if (!res.ok) {
+    var hints = { 401: '權杖無效或已過期', 403: '權限不足,或 API 次數超過限制',
+                  404: '找不到 repo,請確認權杖有勾選它', 422: 'GitHub 拒絕這次觸發,請檢查 workflow 設定' };
+    throw new Error((hints[res.status] || 'GitHub API 錯誤') + '(' + res.status + ')');
+  }
+  if (res.status === 204) return null;
+  return res.json();
+}
+function sleep(ms) { return new Promise(function (ok) { setTimeout(ok, ms); }); }
+
+async function generate(url, manualText) {
+  say('送出中…');
+  var list = await gh('/actions/workflows?per_page=100');
+  var wf = list.workflows.filter(function (w) { return w.name === WORKFLOW_NAME; })[0];
+  if (!wf) throw new Error('找不到名為「' + WORKFLOW_NAME + '」的 workflow');
+  var info = await gh('');
+  var runsPath = '/actions/workflows/' + wf.id + '/runs?event=workflow_dispatch&per_page=10';
+  var before = (await gh(runsPath)).workflow_runs;
+  var lastId = before.reduce(function (m, x) { return Math.max(m, x.id); }, 0);
+  await gh('/actions/workflows/' + wf.id + '/dispatches', {
+    method: 'POST',
+    body: JSON.stringify({ ref: info.default_branch, inputs: { source_url: url, manual_text: manualText || '' } })
+  });
+  say('已送出,等待 GitHub 開始執行…');
+
+  var run = null, errors = 0;
+  for (var i = 0; i < 180; i++) {          // 最多追蹤約 30 分鐘
+    await sleep(10000);
+    try {
+      if (!run) {
+        var fresh = (await gh(runsPath)).workflow_runs.filter(function (x) { return x.id > lastId; });
+        run = fresh[fresh.length - 1] || null;
+      } else {
+        run = await gh('/actions/runs/' + run.id);
+      }
+      errors = 0;
+    } catch (e) {
+      if (++errors >= 5) throw new Error('已送出,但無法查詢進度:' + e.message);
+      continue;
+    }
+    if (!run) continue;
+    var log = { href: run.html_url, label: '查看執行紀錄' };
+    if (run.status !== 'completed') {
+      say(run.status === 'in_progress' ? '產生中,通常需要幾分鐘…' : '排隊中…', log);
+    } else if (run.conclusion === 'success') {
+      say('完成了。如果清單還沒更新,稍等一分鐘再重整。',
+          { href: '?t=' + Date.now(), label: '重新整理清單' });
+      return;
+    } else {
+      say(run.conclusion === 'cancelled' ? '這次執行被取消了。' : '產生失敗。', log);
+      return;
+    }
+  }
+  say('等待超過 30 分鐘,請到 GitHub Actions 頁面確認。');
+}
+
+document.getElementById('add-form').addEventListener('submit', async function (e) {
+  e.preventDefault();
+  var url = document.getElementById('yt-url').value.trim();
+  var manual = document.getElementById('manual-text').value.trim();
+  if (!/^https:\/\/((www\.|m\.)?youtube\.com|youtu\.be|(www\.)?threads\.(net|com))\//.test(url)) {
+    say('請貼 https:// 開頭的 YouTube 或 Threads 網址。'); return;
+  }
+  if (window.location.hostname.indexOf('.github.io') === -1) {
+    say('請從 GitHub Pages 網址開啟這個頁面。'); return;
+  }
+  if (!getToken()) {
+    document.getElementById('setup').open = true;
+    say('請先在下方儲存 GitHub 權杖。'); return;
+  }
+  var go = document.getElementById('go');
+  go.disabled = true;
+  try { await generate(url, manual); }
+  catch (err) { say(err.message); }
+  go.disabled = false;
+});
+document.getElementById('save').addEventListener('click', function () {
+  var input = document.getElementById('token');
+  if (!input.value.trim()) return;
+  memoryToken = input.value.trim();
+  try { localStorage.setItem(TOKEN_KEY, memoryToken); say('權杖已儲存。'); }
+  catch (e) { say('瀏覽器不允許儲存,權杖只在本次開啟期間有效。'); }
+  input.value = '';
+});
+document.getElementById('clear').addEventListener('click', function () {
+  memoryToken = '';
+  try { localStorage.removeItem(TOKEN_KEY); } catch (e) {}
+  say('權杖已清除。');
+});
+
+function deleteVideo(id) {
+  var r = repoInfo();
+  var actionsUrl = 'https://github.com/' + r.owner + '/' + r.repo + '/actions/workflows/delete_video.yml';
+
+  var doOpen = function() {
+    alert('已複製項目 ID:' + id + '\n\n即將開啟「刪除線上複習頁面」的 Action 頁面,\n貼上這個 ID 到 item_id 欄位,按 Run workflow 即可刪除。');
+    window.open(actionsUrl, '_blank');
+  };
+
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(id).then(doOpen).catch(doOpen);
+  } else {
+    doOpen();
+  }
+}
+</script>
+</body>
+</html>
