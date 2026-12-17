@@ -1,0 +1,53 @@
+name: 刪除線上複習頁面
+on:
+  workflow_dispatch:
+    inputs:
+      item_id:
+        description: '要刪除的項目 ID(YouTube 11 碼、th_xxx 或 tx_xxx,清單頁按「刪除」會幫你複製)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: jpn-quiz
+  cancel-in-progress: false
+
+jobs:
+  delete:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: 取得 repo
+        uses: actions/checkout@v4
+      - name: 安裝 Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      # 刪除不需要 Gemini key,腳本只會動 html / manifest / index
+      - name: 刪除頁面並重建清單
+        env:
+          ITEM_ID: ${{ inputs.item_id }}
+        run: python scripts/generate_from_url.py --delete "$ITEM_ID"
+      - name: 提交並推送
+        env:
+          ITEM_ID: ${{ inputs.item_id }}
+        run: |
+          git config user.name "quiz-bot"
+          git config user.email "quiz-bot@users.noreply.github.com"
+          git add -A online_study/
+          git diff --cached --quiet && echo "沒有變動,略過 commit" || git commit -m "刪除複習頁面: $ITEM_ID"
+          git pull --rebase origin "${GITHUB_REF_NAME}"
+          git push
+      - name: 上傳 Pages 檔案
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: 'online_study'
+      - name: 部署至 GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
